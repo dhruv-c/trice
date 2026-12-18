@@ -50,6 +50,8 @@ global TEXT_SOFT   := "ABABAB"
 global DIVIDER     := "3D3D3D"
 global HINT_TEXT   := "Click to copy"
 global CORNERS     := 2           ; 2 = round, 3 = slightly round with a lighter shadow
+global SHOW_IN_RECORDINGS := false   ; true lets screen recorders see the outline, bar and notes (for a demo video);
+                                    ; Trice's own screenshots leave them out either way
 
 global state := "idle"   ; "idle" | "pending"
 global sel := {x: 0, y: 0, w: 0, h: 0}
@@ -478,6 +480,8 @@ ClearSelection() {
 ; Keeps the script's own windows out of screen captures (Windows 10 2004 and
 ; later). On older Windows the call fails and WaitForRepaint covers for it.
 HideFromCapture(hwnd) {
+    if SHOW_IN_RECORDINGS
+        return
     try DllCall("user32\SetWindowDisplayAffinity", "ptr", hwnd, "uint", 0x11)
 }
 
