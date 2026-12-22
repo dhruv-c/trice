@@ -459,11 +459,11 @@ DriveDialog() {
                 return
             if (dialogDefault = "")
                 dialogDefault := current
-            ; On a slow PC the dialog is still filling itself in, and a name set
-            ; now is ignored: it saves under the default name instead.
-            if (dialogTicks < 8)
-                return
-            ControlSetText viaDialog, "Edit1", dlg
+            ; Replace the text the way typing does (EM_SETSEL, then a paste). With
+            ; file extensions hidden, the dialog ignores a name set by
+            ; ControlSetText and saves under the default name.
+            SendMessage 0xB1, 0, -1, "Edit1", dlg
+            EditPaste viaDialog, "Edit1", dlg
             if (ControlGetText("Edit1", dlg) = viaDialog)
                 dialogStage := 1
         }
@@ -477,7 +477,7 @@ DriveDialog() {
                 dialogStage := 0
             }
         }
-    } else if (dialogStage = 2 && dialogTicks > 14) {
+    } else if (dialogStage = 2 && dialogTicks > 6) {
         try PostMessage 0x111, 1, 0, , dlg   ; WM_COMMAND IDOK
         dialogStage := 3
     }
