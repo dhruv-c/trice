@@ -278,7 +278,8 @@ SetTimer DriveDialog, 0
 Sleep 300
 Check("T6 Save flow ran via " route, InStr(route, "click on Save") = 3)
 Check("T6 Save dialog appeared", dialogStage >= 1, "stage " dialogStage)
-Check("T6 default file name carries date and time", RegExMatch(dialogDefault, "^screenshot \d{4}-\d\d-\d\d \d{6}\.png$"), dialogDefault)
+; Windows hides ".png" in the box unless "File name extensions" is switched on.
+Check("T6 default file name carries date and time", RegExMatch(dialogDefault, "^screenshot \d{4}-\d\d-\d\d \d{6}(\.png)?$"), dialogDefault)
 Check("T6 PNG was written through the dialog", FileExist(viaDialog) != "")
 if FileExist(viaDialog) {
     pw := 0, ph := 0
@@ -428,7 +429,14 @@ DriveDialog() {
     if IsObject(tw)
         tw.Hide()
     if (dialogTicks > 24) {
-        ; Give up: close the dialog without saving anything.
+        ; Give up: keep a picture of what is on screen, then close the dialog
+        ; without saving anything.
+        try {
+            Report("INFO  the Save dialog did not close; stage " dialogStage ", box holds: " ControlGetText("Edit1", dlg))
+            hb := CaptureRegionHBitmap(0, 0, A_ScreenWidth, A_ScreenHeight)
+            SaveHBitmapAsPng(hb, outDir "\dialog-stuck.png")
+            DllCall("gdi32\DeleteObject", "ptr", hb)
+        }
         try WinClose dlg
         dialogStage := 99
         return

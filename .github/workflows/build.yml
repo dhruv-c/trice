@@ -15,7 +15,7 @@ env:
   AHK_URL: https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.35/AutoHotkey_2.0.35.zip
   AHK_SHA256: d7f5b40cfadcdab20cf3f1534d0a27bc7cc1a269731e4c4dad8525ca018f1e45
   COMPILER_URL: https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip
-  COMPILER_SHA256: ""
+  COMPILER_SHA256: c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be
 
 jobs:
   build:
@@ -32,7 +32,7 @@ jobs:
             Invoke-WebRequest $url -OutFile $zip
             $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
             Write-Host "$name sha256 $got"
-            if ($sha -and $got -ne $sha) { throw "$name is not the file this build expects" }
+            if ($got -ne $sha) { throw "$name is not the file this build expects" }
             Expand-Archive $zip "$env:RUNNER_TEMP\$name"
           }
           Get-Tool $env:AHK_URL $env:AHK_SHA256 ahk
