@@ -6,7 +6,7 @@
 
 A tiny screenshot tool for Windows. Hold **Win**, drag with the **right mouse button**, click, and paste. It is made for getting a piece of your screen into a chat with an AI assistant, or any other app, without reaching for a three-key shortcut.
 
-- A 1 MB program, or one 25 KB script; about 3 MB of memory, idle until you use it
+- A 1 MB program, or one 24 KB script; about 3 MB of memory, idle until you use it
 - No network access, no account, no history: no picture is saved unless you press Save
 - The selection, bar and notes never appear in the screenshot
 
