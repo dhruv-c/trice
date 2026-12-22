@@ -459,6 +459,10 @@ DriveDialog() {
                 return
             if (dialogDefault = "")
                 dialogDefault := current
+            ; On a slow PC the dialog is still filling itself in, and a name set
+            ; now is ignored: it saves under the default name instead.
+            if (dialogTicks < 8)
+                return
             ControlSetText viaDialog, "Edit1", dlg
             if (ControlGetText("Edit1", dlg) = viaDialog)
                 dialogStage := 1
@@ -467,14 +471,13 @@ DriveDialog() {
         ; Never press Save unless the box holds the test's own path.
         try {
             if (ControlGetText("Edit1", dlg) = viaDialog) {
-                Report("INFO  pressing Enter in the Save dialog at tick " dialogTicks)
                 ControlSend "{Enter}", "Edit1", dlg
                 dialogStage := 2
             } else {
                 dialogStage := 0
             }
         }
-    } else if (dialogStage = 2 && dialogTicks > 6) {
+    } else if (dialogStage = 2 && dialogTicks > 14) {
         try PostMessage 0x111, 1, 0, , dlg   ; WM_COMMAND IDOK
         dialogStage := 3
     }
