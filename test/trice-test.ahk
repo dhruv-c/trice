@@ -276,6 +276,15 @@ Loop 150 {
 }
 SetTimer DriveDialog, 0
 Sleep 300
+if !FileExist(viaDialog) {
+    ; Say what happened instead: an error box still open, or a picture saved under another name.
+    for hwnd in WinGetList("ahk_class #32770 ahk_pid " ProcessExist())
+        Report("INFO  open box: " WinGetTitle(hwnd) " | " StrReplace(WinGetText(hwnd), "`r`n", " / "))
+    for folder in [outDir, A_ScriptDir, A_WorkingDir, A_MyDocuments, A_MyDocuments "\..\Pictures", A_Desktop]
+        Loop Files folder "\*.png"
+            if (DateDiff(A_Now, A_LoopFileTimeModified, "Minutes") < 2)
+                Report("INFO  recent picture: " A_LoopFileFullPath)
+}
 Check("T6 Save flow ran via " route, InStr(route, "click on Save") = 3)
 Check("T6 Save dialog appeared", dialogStage >= 1, "stage " dialogStage)
 ; Windows hides ".png" in the box unless "File name extensions" is switched on.
@@ -458,6 +467,7 @@ DriveDialog() {
         ; Never press Save unless the box holds the test's own path.
         try {
             if (ControlGetText("Edit1", dlg) = viaDialog) {
+                Report("INFO  pressing Enter in the Save dialog at tick " dialogTicks)
                 ControlSend "{Enter}", "Edit1", dlg
                 dialogStage := 2
             } else {
