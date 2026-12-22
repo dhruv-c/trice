@@ -236,6 +236,11 @@ ShowSelection(X0, Y0, W0, H0)
 FinishSelection()
 Check("T14 on: ending a drag copies at once, with no bar", state = "idle" && !Vis(barGui) && !SelVisible()
     && DllCall("user32\GetClipboardSequenceNumber", "uint") != clipBefore)
+Check("T14 on: the note reads Copied | Save", IsObject(toastGui) && ControlGetText("Static1", toastGui) = "Copied" && ControlGetText("Static2", toastGui) = "Save")
+Sleep 1500
+Check("T14 on: the note is still there after 1.5 s, long enough to reach Save", IsObject(toastGui) && noteBmp != 0)
+HideToast()
+Check("T14 on: hiding the note lets go of its picture", !IsObject(toastGui) && noteBmp = 0)
 ToggleCopyOnRelease()
 Check("T14 unticking it removes the settings file and folder", !copyOnRelease && !ReadCopyOnRelease() && !DirExist(outDir "\settings"))
 
@@ -302,6 +307,41 @@ Check("T6 state is idle after save", state = "idle")
 Check("T6 a 'Saved' note appears", IsObject(toastGui) && ControlGetText("Static1", toastGui) = "Saved")
 Sleep 1200
 
+; ---------- T15: Save on the "Copied" note writes the picture that was copied ----------
+viaDialog := outDir "\via-note.png"
+try FileDelete viaDialog
+dialogStage := 0, dialogTicks := 0
+tw.Show("NA")
+WaitForRepaint()
+Sleep 300
+copyOnRelease := true
+sel := {x: X0, y: Y0, w: W0, h: H0}
+ShowSelection(X0, Y0, W0, H0)
+FinishSelection()
+copyOnRelease := false
+; Change the screen first: a fresh capture would no longer be red.
+tw.Hide()
+WaitForRepaint()
+Sleep 300
+SetTimer DriveDialog, 250
+ClickPart("Static2", toastGui)
+Loop 80 {
+    if (FileExist(viaDialog) || dialogStage = 99)
+        break
+    Sleep 100
+}
+SetTimer DriveDialog, 0
+Sleep 300
+Check("T15 Save on the note wrote a PNG", FileExist(viaDialog) != "")
+if FileExist(viaDialog) {
+    pw := 0, ph := 0
+    PngSize(viaDialog, &pw, &ph)
+    Check("T15 it is 100 x 100", pw = W0 && ph = H0, pw "x" ph)
+    Check("T15 it is the picture that was copied, not a new one", RgbOfArgb(PngPixel(viaDialog, 50, 50)) = base, "rgb " RgbOfArgb(PngPixel(viaDialog, 50, 50)))
+}
+Check("T15 a 'Saved' note replaces it, and the picture is let go", IsObject(toastGui) && ControlGetText("Static1", toastGui) = "Saved" && noteBmp = 0)
+Sleep 1200
+
 ; ---------- pictures of the look, on a light and a dark backdrop ----------
 if IsObject(tw)
     tw.Destroy()
@@ -333,6 +373,7 @@ ClearSelection()
 Shoot("shot-light.png", 230, 240, 300, 150, false)
 Shoot("shot-dark.png", 610, 240, 300, 150, false)
 Shoot("shot-note.png", 230, 240, 300, 150, true)
+Shoot("shot-note-save.png", 230, 240, 300, 150, true, CaptureRegionHBitmap(230, 240, 300, 150))
 
 lightBg.Destroy()
 darkBg.Destroy()
@@ -347,9 +388,8 @@ ExitApp fails ? 1 : 0
 
 ; A real click on one part of the bar: button down, then button up if the
 ; bar still exists (a text part acts on button down and may close the bar).
-ClickPart(classNN) {
-    global barGui
-    hwnd := ControlGetHwnd(classNN, barGui)
+ClickPart(classNN, window := barGui) {
+    hwnd := ControlGetHwnd(classNN, window)
     PostMessage 0x201, 1, (5 << 16) | 5, , hwnd
     Sleep 60
     try PostMessage 0x202, 0, (5 << 16) | 5, , hwnd
@@ -379,10 +419,10 @@ Watchdog() {
 
 ; Shows the selection and bar (or the note) with capture exclusion switched
 ; off, and saves a picture of the backdrops.
-Shoot(name, x, y, w, h, noteOnly) {
+Shoot(name, x, y, w, h, noteOnly, saveBmp := 0) {
     global toastGui
     if (noteOnly) {
-        Notify("Copied", x, y, w, h)
+        Notify("Copied", x, y, w, h, saveBmp)
         DllCall("user32\SetWindowDisplayAffinity", "ptr", toastGui.Hwnd, "uint", 0)
     } else {
         ShowSelection(x, y, w, h)

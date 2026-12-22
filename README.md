@@ -6,7 +6,7 @@
 
 A tiny screenshot tool for Windows. Hold **Win**, drag with the **right mouse button**, click, and paste. It is made for getting a piece of your screen into a chat with an AI assistant, or any other app, without reaching for a three-key shortcut.
 
-- A 1 MB program, or one 22 KB script; about 3 MB of memory, idle until you use it
+- A 1 MB program, or one 25 KB script; about 3 MB of memory, idle until you use it
 - No network access, no account, no history: no picture is saved unless you press Save
 - The selection, bar and notes never appear in the screenshot
 
@@ -19,7 +19,7 @@ A tiny screenshot tool for Windows. Hold **Win**, drag with the **right mouse bu
 | Click **Save** | Save it as a PNG where you choose |
 | **✕**, **Esc** or **right-click** | Cancel |
 
-Nothing reaches the clipboard until you click, so a stray drag can't wipe what you copied earlier. If you would rather skip the click, right-click the tray icon and tick **Copy on release**: every finished drag is then copied at once, without the bar.
+Nothing reaches the clipboard until you click, so a stray drag can't wipe what you copied earlier. If you would rather skip the click, right-click the tray icon and tick **Copy on release**: every finished drag is then copied at once, without the bar, and the "Copied" note has a **Save** button for a few seconds.
 
 Win + right-click without a drag still reaches the program under the mouse. Plain right-click and right-drag are never touched.
 

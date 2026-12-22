@@ -10,7 +10,7 @@
 ;   X, Esc, right-click cancel
 ;
 ; Tray icon > "Copy on release" (off as shipped) copies as soon as the drag
-; ends, with no click and no bar.
+; ends, with no click and no bar. The "Copied" note then has a Save part.
 ;
 ; Win + right-click without a drag still reaches the program under the mouse.
 ; Plain right-click and right-drag are never touched.
@@ -75,6 +75,8 @@ global barW := 0
 global barH := 0
 global barClickables := Map()
 global toastGui := ""
+global noteBmp := 0        ; the picture the note's Save part would write; the note owns it
+global noteSaveHwnd := 0
 
 ; Tray icon: the logo, when the assets folder sits beside this file.
 ; Without it the tool still works and shows AutoHotkey's own icon.
@@ -138,6 +140,7 @@ BeginSelection() {
             MouseGetPos &x2, &y2
             if (!dragged && Sqrt((x2 - x1)**2 + (y2 - y1)**2) >= 8) {
                 dragged := true
+                HideToast()
                 ShowCover()
             }
             ; Redraw only when the mouse has actually moved.
@@ -192,7 +195,7 @@ OnSetCursor(wParam, lParam, msg, hwnd) {
         DllCall("user32\SetCursor", "ptr", DllCall("user32\LoadCursorW", "ptr", 0, "ptr", 32515, "ptr"))
         return true
     }
-    if barClickables.Has(wParam) {
+    if (barClickables.Has(wParam) || (noteSaveHwnd && wParam = noteSaveHwnd)) {
         ; IDC_HAND
         DllCall("user32\SetCursor", "ptr", DllCall("user32\LoadCursorW", "ptr", 0, "ptr", 32649, "ptr"))
         return true
@@ -444,11 +447,14 @@ BgrOf(rgb) {
 }
 
 ; ---------- confirmation: a small note where the bar was, gone in a second ----------
+; Given a picture (saveBmp), the note also has a Save part and stays for a few
+; seconds, or for as long as the pointer is on it. The note then owns the
+; picture and frees it.
 
-Notify(text, x, y, w, h) {
-    global toastGui
-    if IsObject(toastGui)
-        toastGui.Destroy()
+Notify(text, x, y, w, h, saveBmp := 0) {
+    global toastGui, noteBmp, noteSaveHwnd
+    HideToast()
+    noteBmp := saveBmp
 
     scale := A_ScreenDPI / 96
     noteH := Round(32 * scale)
@@ -458,23 +464,63 @@ Notify(text, x, y, w, h) {
     toastGui.BackColor := BAR_BG
     toastGui.MarginX := 0
     toastGui.MarginY := 0
-    toastGui.SetFont("s9 q5 c" TEXT_MAIN, "Segoe UI")
+    toastGui.SetFont("s9 q5 c" (saveBmp ? TEXT_SOFT : TEXT_MAIN), "Segoe UI")
     part := toastGui.Add("Text", "x0 y0 Center 0x200", text)
     noteW := PlacePart(part, 0, pad, noteH)
+    if (saveBmp) {
+        lineW := Max(1, Round(scale))
+        lineInset := Round(9 * scale)
+        toastGui.SetFont("c" TEXT_MAIN)
+        savePart := toastGui.Add("Text", "x0 y0 Center 0x200", "Save")
+        toastGui.Add("Text", "x" noteW " y" lineInset " w" lineW " h" (noteH - 2 * lineInset) " Background" DIVIDER)
+        noteW := PlacePart(savePart, noteW + lineW, pad, noteH)
+        savePart.OnEvent("Click", SaveFromNote)
+        noteSaveHwnd := savePart.Hwnd
+    }
 
     RoundWindow(toastGui.Hwnd)
     HideFromCapture(toastGui.Hwnd)
     PlaceUnder(x, y, w, h, noteW, noteH, &nx, &ny)
     toastGui.Show("NA x" nx " y" ny " w" noteW " h" noteH)
-    SetTimer HideToast, -900
+    SetTimer NoteTimeout, saveBmp ? -4000 : -900
+}
+
+NoteTimeout() {
+    if (noteBmp && IsObject(toastGui)) {
+        MouseGetPos , , &hwnd
+        if (hwnd = toastGui.Hwnd) {
+            SetTimer NoteTimeout, -500
+            return
+        }
+    }
+    HideToast()
 }
 
 HideToast() {
-    global toastGui
+    global toastGui, noteBmp, noteSaveHwnd
+    SetTimer NoteTimeout, 0
+    noteSaveHwnd := 0
     if IsObject(toastGui) {
         toastGui.Destroy()
         toastGui := ""
     }
+    if (noteBmp) {
+        DllCall("gdi32\DeleteObject", "ptr", noteBmp)
+        noteBmp := 0
+    }
+}
+
+; Save on the "Copied" note: writes the very picture that was copied.
+SaveFromNote(*) {
+    global noteBmp
+    if (!noteBmp || !IsObject(toastGui))
+        return
+    hBmp := noteBmp
+    noteBmp := 0   ; taken over from the note, so hiding it doesn't free the picture
+    toastGui.GetPos(&nx, &ny, &nw, &nh)
+    HideToast()
+    gap := Round(8 * A_ScreenDPI / 96)
+    SaveBitmap(hBmp, nx, ny - gap - 1, nw, 1)   ; so "Saved" appears where this note was
 }
 
 ; ---------- actions ----------
@@ -489,10 +535,15 @@ CopySelection() {
         Notify("Capture failed", x, y, w, h)
         return
     }
-    if CopyHBitmapToClipboard(hBmp)
-        Notify("Copied", x, y, w, h)
-    else
-        Notify("Clipboard busy, not copied", x, y, w, h)
+    ; Windows owns the picture once it is on the clipboard, so Save needs its own copy.
+    spare := copyOnRelease ? DllCall("user32\CopyImage", "ptr", hBmp, "uint", 0, "int", 0, "int", 0, "uint", 0, "ptr") : 0
+    if CopyHBitmapToClipboard(hBmp) {
+        Notify("Copied", x, y, w, h, spare)
+        return
+    }
+    if (spare)
+        DllCall("gdi32\DeleteObject", "ptr", spare)
+    Notify("Clipboard busy, not copied", x, y, w, h)
 }
 
 SaveSelection(*) {
@@ -507,6 +558,11 @@ SaveSelection(*) {
         Notify("Capture failed", x, y, w, h)
         return
     }
+    SaveBitmap(hBmp, x, y, w, h)
+}
+
+; Asks where to save the picture, writes it and frees it. The note goes under x, y, w, h.
+SaveBitmap(hBmp, x, y, w, h) {
     defaultName := "screenshot " FormatTime(, "yyyy-MM-dd HHmmss") ".png"
     outPath := FileSelect("S16", defaultName, "Save screenshot", "PNG image (*.png)")
     if (outPath != "") {
