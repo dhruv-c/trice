@@ -9,6 +9,9 @@
 ;   Save                save the region as a PNG
 ;   X, Esc, right-click cancel
 ;
+; Tray icon > "Copy on release" (off as shipped) copies as soon as the drag
+; ends, with no click and no bar.
+;
 ; Win + right-click without a drag still reaches the program under the mouse.
 ; Plain right-click and right-drag are never touched.
 ;
@@ -22,6 +25,11 @@
 ;              viewports, games) under "TriceOff" below.
 ; To switch the script off inside a program, add a GroupAdd line for it.
 
+;@Ahk2Exe-SetName Trice
+;@Ahk2Exe-SetDescription Trice screenshot tool
+;@Ahk2Exe-SetVersion 0.1.0
+;@Ahk2Exe-SetCopyright MIT licence
+
 CoordMode "Mouse", "Screen"
 DetectHiddenWindows True
 ; Per-monitor DPI awareness, so mouse and capture coordinates are true pixels.
@@ -34,6 +42,7 @@ try DllCall("SetThreadDpiAwarenessContext", "ptr", -3, "ptr")
 global APP_NAME := "Trice"
 global VERSION  := "0.1.0"
 global STARTUP_DIR := A_Startup   ; where the "Start with Windows" shortcut goes
+global SETTINGS_FILE := A_AppData "\Trice\settings.ini"   ; exists only while "Copy on release" is ticked
 
 ; ---------- look ----------
 ; The selection follows macOS: a neutral grey shade with a hairline border,
@@ -53,6 +62,7 @@ global CORNERS     := 2           ; 2 = round, 3 = slightly round with a lighter
 global SHOW_IN_RECORDINGS := false   ; true lets screen recorders see the outline, bar and notes (for a demo video);
                                     ; Trice's own screenshots leave them out either way
 
+global copyOnRelease := ReadCopyOnRelease()
 global state := "idle"   ; "idle" | "pending"
 global sel := {x: 0, y: 0, w: 0, h: 0}
 ; The outline's four thin windows, the shade and the bar are built once, at startup,
@@ -72,14 +82,16 @@ SplitPath A_LineFile, , &scriptFolder
 if FileExist(scriptFolder "\assets\trice.ico")
     TraySetIcon scriptFolder "\assets\trice.ico"
 
-; Tray: one line of instruction, a start-up tick-box and a way out.
+; Tray: one line of instruction, two tick-boxes and a way out.
 A_IconTip := APP_NAME " " VERSION " - Win + right-drag"
 A_TrayMenu.Delete()
 A_TrayMenu.Add("Win + right-drag to capture", (*) => 0)
 A_TrayMenu.Disable("Win + right-drag to capture")
 A_TrayMenu.Add()
+A_TrayMenu.Add("Copy on release", ToggleCopyOnRelease)
 A_TrayMenu.Add("Start with Windows", ToggleStartup)
 A_TrayMenu.Add("Exit", (*) => ExitApp())
+UpdateCopyOnReleaseTick()
 UpdateStartupTick()
 
 ; Hand cursor over the bar's clickable parts.
@@ -144,8 +156,7 @@ BeginSelection() {
     }
 
     if (dragged && sel.w >= 4 && sel.h >= 4) {
-        state := "pending"
-        ShowBar(sel.x, sel.y, sel.w, sel.h)
+        FinishSelection()
     } else {
         ClearSelection()
         ; Not a drag: hand the click on. Any modifier is still held, so the
@@ -153,6 +164,17 @@ BeginSelection() {
         if (!dragged && clickNames.Has(button))
             Click clickNames[button]
     }
+}
+
+; The drag is over: wait for a click, or copy at once if that is switched on.
+FinishSelection() {
+    global state, sel
+    if (copyOnRelease) {
+        CopySelection()
+        return
+    }
+    state := "pending"
+    ShowBar(sel.x, sel.y, sel.w, sel.h)
 }
 
 MouseOverBar() {
@@ -259,6 +281,41 @@ UpdateStartupTick() {
         A_TrayMenu.Check("Start with Windows")
     else
         A_TrayMenu.Uncheck("Start with Windows")
+}
+
+; ---------- copy on release ----------
+; Off unless ticked in the tray menu: with it on, every finished drag replaces
+; what is on the clipboard. The settings file is there only while it is on.
+
+ReadCopyOnRelease() {
+    try return IniRead(SETTINGS_FILE, "Trice", "CopyOnRelease", "0") = "1"
+    return false
+}
+
+ToggleCopyOnRelease(*) {
+    global copyOnRelease
+    SplitPath SETTINGS_FILE, , &folder
+    try {
+        if (copyOnRelease) {
+            if FileExist(SETTINGS_FILE)
+                FileDelete SETTINGS_FILE
+            try DirDelete folder   ; only succeeds when the folder is empty
+        } else {
+            DirCreate folder
+            IniWrite "1", SETTINGS_FILE, "Trice", "CopyOnRelease"
+        }
+        copyOnRelease := !copyOnRelease
+    } catch as err {
+        MsgBox("Could not change the copy setting:`n" err.Message, APP_NAME, "Icon!")
+    }
+    UpdateCopyOnReleaseTick()
+}
+
+UpdateCopyOnReleaseTick() {
+    if (copyOnRelease)
+        A_TrayMenu.Check("Copy on release")
+    else
+        A_TrayMenu.Uncheck("Copy on release")
 }
 
 ; ---------- crosshair pointer while dragging ----------

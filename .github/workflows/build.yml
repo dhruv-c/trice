@@ -1,0 +1,97 @@
+name: Build Trice.exe
+
+# Every push builds Trice.exe and keeps it as a download on the run's page.
+# Pushing a version tag (v0.1.0) also puts it on a GitHub Release.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AHK_URL: https://www.autohotkey.com/download/2.0/AutoHotkey_2.0.35.zip
+  AHK_SHA256: d7f5b40cfadcdab20cf3f1534d0a27bc7cc1a269731e4c4dad8525ca018f1e45
+  COMPILER_URL: https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip
+  COMPILER_SHA256: ""
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get AutoHotkey and its compiler
+        shell: pwsh
+        run: |
+          function Get-Tool($url, $sha, $name) {
+            $zip = "$env:RUNNER_TEMP\$name.zip"
+            Invoke-WebRequest $url -OutFile $zip
+            $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+            Write-Host "$name sha256 $got"
+            if ($sha -and $got -ne $sha) { throw "$name is not the file this build expects" }
+            Expand-Archive $zip "$env:RUNNER_TEMP\$name"
+          }
+          Get-Tool $env:AHK_URL $env:AHK_SHA256 ahk
+          Get-Tool $env:COMPILER_URL $env:COMPILER_SHA256 ahk2exe
+
+      - name: Build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          $base = "$env:RUNNER_TEMP\ahk\AutoHotkey64.exe"
+          $arguments = "/in trice.ahk /out dist\Trice.exe /base `"$base`" /icon assets\trice.ico /silent verbose"
+          $p = Start-Process "$env:RUNNER_TEMP\ahk2exe\Ahk2Exe.exe" $arguments -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "Ahk2Exe failed with exit code $($p.ExitCode)" }
+          $exe = Get-Item dist\Trice.exe
+          $exe | Format-List Name, Length
+          $exe.VersionInfo | Format-List ProductName, FileDescription, FileVersion
+          "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())  Trice.exe" | Tee-Object dist\Trice.exe.sha256
+
+      - name: Check that Trice.exe starts and stays running
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\Trice.exe -PassThru
+          Start-Sleep 5
+          if ($p.HasExited) { throw "Trice.exe closed by itself, exit code $($p.ExitCode)" }
+          $p.Refresh()
+          Write-Host "Running, $([math]::Round($p.WorkingSet64 / 1MB, 1)) MB working set"
+          Stop-Process $p
+
+      - name: Run the script's own tests
+        id: tests
+        shell: pwsh
+        run: |
+          $p = Start-Process "$env:RUNNER_TEMP\ahk\AutoHotkey64.exe" '/ErrorStdOut test\trice-test.ahk' -Wait -PassThru -NoNewWindow
+          if (Test-Path test\out\result.txt) { Get-Content test\out\result.txt }
+          if ($p.ExitCode -ne 0) { throw "Tests ended with exit code $($p.ExitCode)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trice
+          path: dist/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-output
+          path: test/out/
+          if-no-files-found: ignore
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Trice
+      - name: Put Trice.exe on a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Trice.exe Trice.exe.sha256 --repo "$GITHUB_REPOSITORY" --title "Trice $GITHUB_REF_NAME" --generate-notes --verify-tag

@@ -20,6 +20,11 @@ OnError LogError
 
 savedClip := ClipboardAll()
 
+; The test's own settings file, and the option off, whatever this PC uses.
+SETTINGS_FILE := outDir "\settings\settings.ini"
+try DirDelete outDir "\settings", true
+copyOnRelease := false
+
 X0 := 220, Y0 := 220, W0 := 100, H0 := 100
 
 ; ---------- T1: plain capture of a red test window ----------
@@ -213,6 +218,26 @@ if ClipBitmapInfo(&cw, &ch, &cpix) {
 } else {
     Check("T4 clipboard bitmap could be read", false)
 }
+
+; ---------- T14: copy on release (off as shipped) ----------
+Check("T14 with no settings file the option is off", !ReadCopyOnRelease())
+clipBefore := DllCall("user32\GetClipboardSequenceNumber", "uint")
+sel := {x: X0, y: Y0, w: W0, h: H0}
+ShowSelection(X0, Y0, W0, H0)
+FinishSelection()
+Sleep 200
+Check("T14 off: ending a drag shows the bar and waits", state = "pending" && Vis(barGui))
+Check("T14 off: ending a drag leaves the clipboard alone", DllCall("user32\GetClipboardSequenceNumber", "uint") = clipBefore)
+ClearSelection()
+ToggleCopyOnRelease()
+Check("T14 ticking it is remembered", copyOnRelease && ReadCopyOnRelease())
+sel := {x: X0, y: Y0, w: W0, h: H0}
+ShowSelection(X0, Y0, W0, H0)
+FinishSelection()
+Check("T14 on: ending a drag copies at once, with no bar", state = "idle" && !Vis(barGui) && !SelVisible()
+    && DllCall("user32\GetClipboardSequenceNumber", "uint") != clipBefore)
+ToggleCopyOnRelease()
+Check("T14 unticking it removes the settings file and folder", !copyOnRelease && !ReadCopyOnRelease() && !DirExist(outDir "\settings"))
 
 ; ---------- T5: PNG writer ----------
 hb := CaptureRegionHBitmap(X0, Y0, W0, H0)
