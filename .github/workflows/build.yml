@@ -94,4 +94,13 @@ jobs:
       - name: Put Trice.exe on a release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" Trice.exe Trice.exe.sha256 --repo "$GITHUB_REPOSITORY" --title "Trice $GITHUB_REF_NAME" --generate-notes --verify-tag
+          TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+        # The release may already exist, when the tag was made on GitHub's
+        # "new release" page. Then only the files are added to it.
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Trice.exe Trice.exe.sha256 --clobber
+          else
+            gh release create "$TAG" Trice.exe Trice.exe.sha256 --title "Trice $TAG" --generate-notes --verify-tag
+          fi
